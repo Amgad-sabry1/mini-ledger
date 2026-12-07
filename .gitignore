@@ -1,0 +1,11 @@
+# Local configuration with credentials
+config.php
+
+# Editor / OS noise
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Runtime artifacts
+*.log
