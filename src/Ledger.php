@@ -7,24 +7,10 @@ use PDO;
 use Throwable;
 
 /**
- * The ledger core: accounts, balances, transfers and the trial balance.
- *
- * Design rules enforced here:
- *   1. Balances are never stored. A balance is always derived from the entries,
- *      so it cannot drift away from the journal.
- *   2. Every transfer writes exactly two entries of the same amount: a credit on
- *      the source account and a debit on the destination account. Total debits
- *      therefore always equal total credits.
- *   3. A transfer is one database transaction: row locks, balance check, both
- *      entries and a balance assertion, then COMMIT. Any failure rolls everything back.
+ * Balances, transfers and the trial balance.
  */
 final class Ledger
 {
-    /**
-     * All accounts with their derived balances.
-     *
-     * @return array<int, array{id:int, code:string, name:string, currency:string, balance_minor:int}>
-     */
     public static function accounts(PDO $pdo): array
     {
         $sql = "SELECT a.id, a.code, a.name, a.currency,
@@ -48,9 +34,6 @@ final class Ledger
         return $accounts;
     }
 
-    /**
-     * One account row, or null when it does not exist.
-     */
     public static function account(PDO $pdo, int $accountId): ?array
     {
         $stmt = $pdo->prepare('SELECT id, code, name, currency, is_active FROM accounts WHERE id = ?');
@@ -60,9 +43,6 @@ final class Ledger
         return $row === false ? null : $row;
     }
 
-    /**
-     * Current balance of one account, in minor units.
-     */
     public static function balance(PDO $pdo, int $accountId): int
     {
         $stmt = $pdo->prepare(
@@ -75,9 +55,6 @@ final class Ledger
         return (int) $stmt->fetchColumn();
     }
 
-    /**
-     * Creates an account. Admin only (enforced by the caller).
-     */
     public static function createAccount(PDO $pdo, string $code, string $name, string $currency = 'EGP'): int
     {
         $code = trim($code);
@@ -106,12 +83,6 @@ final class Ledger
         return (int) $pdo->lastInsertId();
     }
 
-    /**
-     * Moves money between two accounts as a single atomic, double-entry transaction.
-     *
-     * @return array{id:int, reference:string}
-     * @throws LedgerException when a business rule rejects the transfer
-     */
     public static function transfer(PDO $pdo, int $fromId, int $toId, int $amountMinor, string $note, int $userId): array
     {
         if ($amountMinor <= 0) {
@@ -124,15 +95,13 @@ final class Ledger
             throw new LedgerException('Source and destination must be different accounts.');
         }
 
-        // FOR UPDATE is MySQL syntax; it is skipped on SQLite, which locks the
-        // whole database for the write anyway.
+        // FOR UPDATE is MySQL-only; SQLite locks the whole database for the write anyway.
         $lockClause = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
 
         $pdo->beginTransaction();
 
         try {
-            // Lock both rows in a stable (id) order so two opposite transfers
-            // can never deadlock each other.
+            // Lock both rows in id order so two opposite transfers cannot deadlock.
             $ids = [$fromId, $toId];
             sort($ids);
 
@@ -161,8 +130,7 @@ final class Ledger
             $currency = $accounts[$fromId]['currency'];
             $available = self::balance($pdo, $fromId);
 
-            // The negative-balance guard: checked inside the transaction, after
-            // the row lock, so a concurrent transfer cannot slip past it.
+            // Checked after the lock, inside the transaction, so a concurrent transfer cannot slip past it.
             if ($available < $amountMinor) {
                 throw new LedgerException(sprintf(
                     'Insufficient funds in %s: available %s, requested %s.',
@@ -191,10 +159,10 @@ final class Ledger
             $insertEntry = $pdo->prepare(
                 'INSERT INTO ledger_entries (transfer_id, account_id, entry_type, amount_minor) VALUES (?, ?, ?, ?)'
             );
-            $insertEntry->execute([$transferId, $fromId, 'credit', $amountMinor]); // money leaves the source
-            $insertEntry->execute([$transferId, $toId, 'debit', $amountMinor]);   // money arrives at the destination
+            $insertEntry->execute([$transferId, $fromId, 'credit', $amountMinor]);
+            $insertEntry->execute([$transferId, $toId, 'debit', $amountMinor]);
 
-            // Cheap invariant check before committing: the two legs must balance.
+            // Both legs must balance before the commit.
             if (!self::transferIsBalanced($pdo, $transferId)) {
                 throw new LedgerException('Refusing to commit an unbalanced transfer.');
             }
@@ -215,9 +183,6 @@ final class Ledger
         }
     }
 
-    /**
-     * True when the transfer's debits equal its credits and it has two legs.
-     */
     public static function transferIsBalanced(PDO $pdo, int $transferId): bool
     {
         $stmt = $pdo->prepare(
@@ -233,11 +198,6 @@ final class Ledger
         return (int) $row['legs'] === 2 && (int) $row['debits'] === (int) $row['credits'] && (int) $row['debits'] > 0;
     }
 
-    /**
-     * Trial balance: the whole journal must have equal debit and credit totals.
-     *
-     * @return array{total_debit:int, total_credit:int, entry_count:int, balanced:bool}
-     */
     public static function trialBalance(PDO $pdo): array
     {
         $row = $pdo->query(
@@ -258,11 +218,6 @@ final class Ledger
         ];
     }
 
-    /**
-     * Account statement with a running balance, oldest entry first.
-     *
-     * @return array{account:?array, lines:array, total_debit:int, total_credit:int, closing:int}
-     */
     public static function statement(PDO $pdo, int $accountId): array
     {
         $account = self::account($pdo, $accountId);
@@ -315,9 +270,6 @@ final class Ledger
         ];
     }
 
-    /**
-     * Most recent transfers, for the dashboard.
-     */
     public static function recentTransfers(PDO $pdo, int $limit = 8): array
     {
         $limit = max(1, min(50, $limit));
@@ -334,9 +286,6 @@ final class Ledger
         return $pdo->query($sql)->fetchAll();
     }
 
-    /**
-     * A short, human-readable reference such as TRF-20261207-8F3A1C.
-     */
     private static function nextReference(): string
     {
         return sprintf('TRF-%s-%s', date('Ymd'), strtoupper(bin2hex(random_bytes(3))));
