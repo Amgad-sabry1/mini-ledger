@@ -2,19 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Mini Ledger test suite.
+ * Creates a throwaway database (mini_ledger_test), loads schema.sql into it and
+ * runs the checks against a real MySQL server.
  *
- * Run from the project root:
  *     php tests/run_tests.php
- *
- * The script creates a throwaway database (mini_ledger_test), loads schema.sql
- * into it, then proves three things against a real MySQL server:
- *
- *   1. the trial balance stays balanced after every single transfer,
- *   2. no account can ever go below zero, and
- *   3. a failure in the middle of a transfer rolls the whole transfer back.
- *
- * The demo database from schema.sql is never touched.
  */
 
 require __DIR__ . '/../src/bootstrap.php';
@@ -26,9 +17,6 @@ use MiniLedger\Money;
 $passed = 0;
 $failed = 0;
 
-/**
- * Records one assertion.
- */
 function check(string $label, bool $condition, string $detail = ''): void
 {
     global $passed, $failed;
@@ -44,9 +32,6 @@ function check(string $label, bool $condition, string $detail = ''): void
     echo "  FAIL  {$label}" . ($detail !== '' ? "  ({$detail})" : '') . "\n";
 }
 
-/**
- * Sum of every account balance. In a closed double-entry system this is 0.
- */
 function totalBalance(PDO $pdo): int
 {
     $total = 0;
@@ -58,9 +43,7 @@ function totalBalance(PDO $pdo): int
 }
 
 /**
- * Lowest balance across the given accounts (used to prove no asset account
- * ever goes negative). The demo chart has one credit-side account, Opening
- * Balance Equity, which is negative by design and is checked separately.
+ * Lowest balance across the given accounts.
  *
  * @param int[] $accountIds
  */
@@ -103,10 +86,7 @@ $pdo = new PDO(
 );
 
 try {
-    // -----------------------------------------------------------------
-    // Load schema.sql (skip the CREATE DATABASE / USE lines: the test
-    // database is already selected on this connection).
-    // -----------------------------------------------------------------
+    // The test database is already selected, so CREATE DATABASE / USE lines are skipped.
     $schema = (string) file_get_contents(APP_ROOT . '/schema.sql');
     $schema = (string) preg_replace('/^\s*--.*$/m', '', $schema);
 
@@ -126,9 +106,6 @@ try {
     echo "Schema\n";
     check('schema.sql loads into a fresh database', $statements >= 8, "{$statements} statements");
 
-    // -----------------------------------------------------------------
-    // Seed state
-    // -----------------------------------------------------------------
     echo "\nSeed data\n";
     $trial = Ledger::trialBalance($pdo);
     check('seed journal is balanced', $trial['balanced'], "debit {$trial['total_debit']} vs credit {$trial['total_credit']}");
@@ -140,8 +117,7 @@ try {
         $byCode[$account['code']] = $account;
     }
 
-    // 1000, 1010 and 1020 are the asset accounts. 3000 is the credit side of
-    // the opening entries, so it carries a negative (credit) balance by design.
+    // 1000, 1010 and 1020 are the asset accounts; 3000 is the credit side of the opening entries.
     $assetIds = [(int) $byCode['1000']['id'], (int) $byCode['1010']['id'], (int) $byCode['1020']['id']];
 
     check('no asset balance is negative', lowestBalance($pdo, $assetIds) >= 0, (string) lowestBalance($pdo, $assetIds));
@@ -151,15 +127,12 @@ try {
     check('savings seeded at 90,000.00', $byCode['1020']['balance_minor'] === 9000000, (string) $byCode['1020']['balance_minor']);
     check('opening balance equity carries -375,000.00', $byCode['3000']['balance_minor'] === -37500000, (string) $byCode['3000']['balance_minor']);
 
-    // Seeded logins must really match the passwords documented in the README.
+    // The seeded logins must match the passwords in the README.
     $adminHash = (string) $pdo->query("SELECT password_hash FROM users WHERE username = 'admin'")->fetchColumn();
     $viewerHash = (string) $pdo->query("SELECT password_hash FROM users WHERE username = 'viewer'")->fetchColumn();
     check('admin password verifies', password_verify('admin123', $adminHash));
     check('viewer password verifies', password_verify('viewer123', $viewerHash));
 
-    // -----------------------------------------------------------------
-    // Money parsing
-    // -----------------------------------------------------------------
     echo "\nMoney parsing\n";
     check('"1,250.75" parses to 125075', Money::parse('1,250.75') === 125075, (string) Money::parse('1,250.75'));
     check('"12" parses to 1200', Money::parse('12') === 1200, (string) Money::parse('12'));
@@ -168,9 +141,6 @@ try {
     check('"-5" is rejected', Money::parse('-5') === null);
     check('"abc" is rejected', Money::parse('abc') === null);
 
-    // -----------------------------------------------------------------
-    // A series of transfers
-    // -----------------------------------------------------------------
     echo "\nTransfer series (each step re-checks the invariants)\n";
 
     mt_srand(20261207); // deterministic run
@@ -229,9 +199,6 @@ try {
     check('no asset account went negative during the series', lowestBalance($pdo, $assetIds) >= 0, (string) lowestBalance($pdo, $assetIds));
     check('balances still sum to zero', totalBalance($pdo) === 0, (string) totalBalance($pdo));
 
-    // -----------------------------------------------------------------
-    // Rejected transfers leave no trace
-    // -----------------------------------------------------------------
     echo "\nRejected transfers\n";
 
     $before = [
@@ -297,11 +264,7 @@ try {
     check('rejected transfers wrote no journal line', $before['entries'] === $after['entries'], "{$before['entries']} -> {$after['entries']}");
     check('rejected transfers changed no balance', $before['balances'] === $after['balances']);
 
-    // -----------------------------------------------------------------
-    // A failure halfway through a transfer must roll everything back.
-    // A temporary trigger rejects the credit leg, which is the first row
-    // inserted, so the header row is already in the transaction.
-    // -----------------------------------------------------------------
+    // A trigger rejects the credit leg (the first row inserted), so the header row is already written.
     echo "\nRollback on mid-transaction failure\n";
 
     $pdo->exec('DROP TRIGGER IF EXISTS test_fail_credit');
@@ -341,9 +304,6 @@ try {
     check('the failed transfer left no journal line', $beforeFail['entries'] === $afterFail['entries'], "{$beforeFail['entries']} -> {$afterFail['entries']}");
     check('the failed transfer left the balance untouched', $beforeFail['balance'] === $afterFail['balance'], "{$beforeFail['balance']} -> {$afterFail['balance']}");
 
-    // -----------------------------------------------------------------
-    // Final integrity sweep over the whole journal
-    // -----------------------------------------------------------------
     echo "\nJournal integrity\n";
 
     $trial = Ledger::trialBalance($pdo);

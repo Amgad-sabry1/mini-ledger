@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (Auth::attempt(db(), $username, $password)) {
         redirect('index.php');
     } else {
-        // Same message for unknown user and wrong password: no account enumeration.
+        // Same message for both cases, so accounts cannot be enumerated.
         $error = 'Wrong username or password.';
     }
 }

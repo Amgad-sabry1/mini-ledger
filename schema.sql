@@ -1,14 +1,7 @@
--- =====================================================================
--- Mini Ledger - MySQL schema and demo data
+-- Mini Ledger schema and demo data.
 --
--- Import with:
---   mysql -u root -p < schema.sql
--- or paste the whole file into phpMyAdmin (XAMPP) and run it.
---
--- The script creates the database, the four tables and a small demo
--- journal. Every demo balance comes from double-entry lines, so the
--- trial balance is balanced from the first row.
--- =====================================================================
+-- Creates the database, the four tables and a small demo journal.
+-- Import with: mysql -u root -p < schema.sql
 
 CREATE DATABASE IF NOT EXISTS mini_ledger CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE mini_ledger;
@@ -92,13 +85,9 @@ CREATE TABLE ledger_entries (
     CONSTRAINT chk_entries_amount  CHECK (amount_minor > 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
--- =====================================================================
--- Demo data (no real customer data, no real credentials)
---
--- Demo logins, both created with password_hash(PASSWORD_DEFAULT):
+-- Demo data. Logins, both created with password_hash(PASSWORD_DEFAULT):
 --   admin  / admin123    (role admin)
 --   viewer / viewer123   (role viewer)
--- =====================================================================
 INSERT INTO users (id, username, password_hash, role) VALUES
     (1, 'admin',  '$2y$12$RwvZ0cK9F4vebtG.L77r3uMz6WIFp5ySG4eI5iEzlU/WdNzCxkPEW', 'admin'),
     (2, 'viewer', '$2y$12$OWvnglkyZ5SgUu5JuoYpeu7mzLScc4lFQxp.htr7papwDGgbhZnta', 'viewer');

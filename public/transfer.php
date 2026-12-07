@@ -9,7 +9,6 @@ use MiniLedger\LedgerException;
 use MiniLedger\Money;
 
 Auth::start();
-// Moving money is an admin action; a viewer never reaches this page.
 Auth::requireAdmin();
 
 $pdo      = db();
