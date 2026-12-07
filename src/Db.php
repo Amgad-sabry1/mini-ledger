@@ -6,7 +6,7 @@ namespace MiniLedger;
 use PDO;
 
 /**
- * Builds the PDO connection used by the whole application.
+ * Builds the PDO connection.
  */
 final class Db
 {
@@ -23,10 +23,10 @@ final class Db
         );
 
         return new PDO($dsn, $db['user'], $db['password'], [
-            // Exceptions instead of silent failures: a failed statement must stop the request.
+            // Fail loudly: a failed statement must stop the request.
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            // Real server-side prepared statements, not client-side string interpolation.
+            // Real server-side prepared statements.
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
     }

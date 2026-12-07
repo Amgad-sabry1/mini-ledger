@@ -6,11 +6,7 @@ namespace MiniLedger;
 use PDO;
 
 /**
- * Session authentication and role checks.
- *
- * Two roles:
- *   - admin  : can create accounts and move money
- *   - viewer : read-only access to accounts, statements and reports
+ * Login, roles and CSRF tokens.
  */
 final class Auth
 {
@@ -26,9 +22,6 @@ final class Auth
         }
     }
 
-    /**
-     * Verifies a username/password pair and starts the session on success.
-     */
     public static function attempt(PDO $pdo, string $username, string $password): bool
     {
         $stmt = $pdo->prepare('SELECT id, username, password_hash, role FROM users WHERE username = ? LIMIT 1');
@@ -39,7 +32,7 @@ final class Auth
             return false;
         }
 
-        // New session id after login: prevents session fixation.
+        // New session id after login, so an old one cannot be reused.
         session_regenerate_id(true);
         $_SESSION['user'] = [
             'id'       => (int) $user['id'],
@@ -94,9 +87,6 @@ final class Auth
         session_destroy();
     }
 
-    /**
-     * CSRF token for the current session, created on first use.
-     */
     public static function csrfToken(): string
     {
         if (empty($_SESSION['csrf'])) {

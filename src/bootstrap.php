@@ -1,11 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Bootstraps the application: constants, autoloading, config and shared helpers.
- * Every entry point (pages and CLI scripts) starts by requiring this file.
- */
-
 define('APP_ROOT', dirname(__DIR__));
 
 spl_autoload_register(static function (string $class): void {
@@ -19,9 +14,6 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-/**
- * Returns the application configuration, loading config.php once.
- */
 function app_config(): array
 {
     static $config = null;
@@ -38,9 +30,6 @@ function app_config(): array
     return $config;
 }
 
-/**
- * Shared PDO connection (one per request).
- */
 function db(): PDO
 {
     static $pdo = null;
@@ -52,25 +41,16 @@ function db(): PDO
     return $pdo;
 }
 
-/**
- * HTML-escape a value for output.
- */
 function e(?string $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-/**
- * Queue a one-shot message shown on the next page.
- */
 function flash(string $type, string $message): void
 {
     $_SESSION['flash'][] = ['type' => $type, 'message' => $message];
 }
 
-/**
- * Pull and clear queued flash messages.
- */
 function flash_messages(): array
 {
     $messages = $_SESSION['flash'] ?? [];
@@ -79,9 +59,6 @@ function flash_messages(): array
     return $messages;
 }
 
-/**
- * Redirect and stop.
- */
 function redirect(string $location): void
 {
     header('Location: ' . $location);

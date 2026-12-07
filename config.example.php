@@ -1,9 +1,7 @@
 <?php
 /**
- * Mini Ledger configuration.
- *
  * Copy this file to config.php and edit the values for your machine.
- * config.php is git-ignored on purpose: credentials never belong in a repository.
+ * config.php is git-ignored, so credentials never reach the repository.
  */
 
 return [
